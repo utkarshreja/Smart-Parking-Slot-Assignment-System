@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Parking Terminal</title>
+<style>
+:root{--bg:#f3f5f4;--panel:#fff;--text:#1b2a22;--dim:#5d6f65;--accent:#0a7a3d;--err:#b91c1c;--border:#cfd8d3;--free:#e6f4ec;--busy:#fde8e8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0b110e;--panel:#111a15;--text:#d6e6dc;--dim:#7f948a;--accent:#4ade80;--err:#f87171;--border:#243229;--free:#12261a;--busy:#2b1416;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.wrap{max-width:900px;margin:0 auto;padding:16px}
+h1{font-size:16px;margin:0 0 12px;color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:12px}
+.slot{border:1px solid var(--border);background:var(--free);border-radius:6px;padding:6px 8px;min-height:62px}
+.slot.busy{background:var(--busy)}
+.slot b{color:var(--accent)}.slot.busy b{color:var(--err)}
+.slot small{display:block;color:var(--dim)}
+.term{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px}
+#out{height:340px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.dim{color:var(--dim)}.ok{color:var(--accent)}
+.row{display:flex;gap:8px;margin-top:8px;border-top:1px solid var(--border);padding-top:8px}
+.row span{color:var(--accent)}
+input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{background:transparent;color:var(--dim);border:1px solid var(--border);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>▌SMART PARKING SLOT ASSIGNMENT SYSTEM</h1>
+  <div class="grid" id="grid"></div>
+  <div class="term">
+    <div id="out"></div>
+    <div class="row"><span>parking&gt;</span><input id="in" autocomplete="off" spellcheck="false" placeholder="type help"></div>
+  </div>
+  <div class="chips" id="chips"></div>
+</div>
+<script>
+var SIZES=["","Small","Medium","Large"], TYPES=["","Bike","Car","Truck"];
+var out=document.getElementById("out"), inp=document.getElementById("in"), hist=[], hi=0;
+
+function print(t,c){var d=document.createElement("div");d.textContent=t;if(c)d.className=c;out.appendChild(d);out.scrollTop=out.scrollHeight;}
+
+function loadState(){
+  fetch("/state").then(function(r){return r.text();}).then(function(t){
+    var g=document.getElementById("grid");g.innerHTML="";
+    t.trim().split("\n").forEach(function(line){
+      var f=line.split(","), busy=f[3]!=="0";
+      var d=document.createElement("div");d.className="slot"+(busy?" busy":"");
+      d.innerHTML="<b>#"+f[0]+"</b><small>"+SIZES[f[1]]+"</small><span></span>";
+      d.lastChild.textContent=busy?f[2]+" ("+TYPES[f[3]]+")":"free";
+      g.appendChild(d);
+    });
+  });
+}
+
+function run(line){
+  print("parking> "+line,"dim");
+  if(line.trim().toLowerCase()==="clear"){out.innerHTML="";return;}
+  if(!line.trim())return;
+  fetch("/cmd",{method:"POST",body:line}).then(function(r){return r.text();}).then(function(t){
+    print(t);loadState();
+  }).catch(function(){print("Cannot reach the Java program. Is it running?","dim");});
+}
+
+inp.addEventListener("keydown",function(e){
+  if(e.key==="Enter"){var v=inp.value;if(v.trim()){hist.push(v);hi=hist.length;}run(v);inp.value="";}
+  else if(e.key==="ArrowUp"){if(hi>0){hi--;inp.value=hist[hi];}e.preventDefault();}
+  else if(e.key==="ArrowDown"){if(hi<hist.length-1){hi++;inp.value=hist[hi];}else{hi=hist.length;inp.value="";}e.preventDefault();}
+});
+
+["park UP85AB1234 car","park UP85XY0001 bike","remove UP85AB1234 3","slots","summary","help"].forEach(function(t){
+  var b=document.createElement("button");b.textContent=t;
+  b.onclick=function(){run(t);inp.focus();};
+  document.getElementById("chips").appendChild(b);
+});
+
+print("Welcome to the Smart Parking Terminal (Java backend, 12 slots).","ok");
+print("Type help to see commands.","dim");
+loadState();
+</script>
+</body>
+</html>
